@@ -232,8 +232,9 @@ void WIFIManagerClass::loop()
             {
               WiFi.disconnect(); // Force disconnect to clear zombie state
               m_isNetworkZombie = false;
+              m_failedPingCount = 0;
             }
-            if (WiFi.status() != WL_CONNECTED)
+            else if (WiFi.status() != WL_CONNECTED)
             {
               WiFi.begin(m_SettingsData.ssid_name, m_SettingsData.ssid_key);
             }
@@ -331,13 +332,22 @@ void WIFIManagerClass::_handleWifiSetup(AsyncWebServer *p_pWiFiServer, fs::FS *p
   case WIFI_SETUP_RADIO:
     // Set AP mode and start softAP (do this once)
     WIFIMGR_DEBUG_MSG(F("_handleWifiSetup: WIFI_SETUP_RADIO to %s\n"), getWiFiModeString(m_targetWiFiMode).c_str());
-    if (m_targetWiFiMode == WIFI_AP_STA)
     {
-      _setupRadioAsAccessPoint();
-    }
-    else
-    {
-      _setupRadioAsStation(p_pWiFiServer, p_pfs);
+      bool alreadyInTargetMode = (WiFi.getMode() == m_targetWiFiMode);
+      if (m_targetWiFiMode == WIFI_AP_STA)
+      {
+        _setupRadioAsAccessPoint();
+      }
+      else
+      {
+        _setupRadioAsStation(p_pWiFiServer, p_pfs);
+      }
+
+      // If mode did not change, onWiFiModeChange may not fire; avoid waiting forever
+      if (alreadyInTargetMode || WiFi.getMode() == m_targetWiFiMode)
+      {
+        m_switching = SWITCHED;
+      }
     }
 
     m_WifiSetupState = WIFI_SETUP_WAITING_RADIO;
@@ -353,6 +363,15 @@ void WIFIManagerClass::_handleWifiSetup(AsyncWebServer *p_pWiFiServer, fs::FS *p
           millis() - m_switchingtime);
       m_switching = NONE;
       m_switchingtime = 0;
+      m_WifiSetupTimeout = now;
+      m_WifiSetupState = WIFI_SETUP_WAITING_CONNECTIVITY;
+    }
+    else if (now - m_WifiSetupTimeout > 15000)
+    {
+      WIFIMGR_DEBUG_MSG(F("_handleWifiSetup: RADIO MODE SWITCH TIMEOUT, recovering\n"));
+      m_switching = NONE;
+      m_switchingtime = 0;
+      m_WifiSetupTimeout = now;
       m_WifiSetupState = WIFI_SETUP_WAITING_CONNECTIVITY;
     }
     break;
@@ -364,6 +383,13 @@ void WIFIManagerClass::_handleWifiSetup(AsyncWebServer *p_pWiFiServer, fs::FS *p
         m_WifiSetupState = WIFI_SETUP_DONE;
         WIFIMGR_DEBUG_MSG(F("_handleWifiSetup: Mode STA ready\n"));
       }
+      else if (now - m_WifiSetupTimeout > 30000)
+      {
+        WIFIMGR_DEBUG_MSG(F("_handleWifiSetup: STA connectivity timeout (30s), returning to idle loop\n"));
+        m_switching = NONE;
+        m_switchingtime = 0;
+        m_WifiSetupState = WIFI_SETUP_IDLE;
+      }
     }
     else
     {
@@ -371,6 +397,13 @@ void WIFIManagerClass::_handleWifiSetup(AsyncWebServer *p_pWiFiServer, fs::FS *p
       {
         m_WifiSetupState = WIFI_SETUP_DONE;
         WIFIMGR_DEBUG_MSG(F("_handleWifiSetup: Mode AP ready\n"));
+      }
+      else if (now - m_WifiSetupTimeout > 30000)
+      {
+        WIFIMGR_DEBUG_MSG(F("_handleWifiSetup: AP connectivity timeout (30s), returning to idle loop\n"));
+        m_switching = NONE;
+        m_switchingtime = 0;
+        m_WifiSetupState = WIFI_SETUP_IDLE;
       }
     }
     break;

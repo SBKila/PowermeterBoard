@@ -102,6 +102,8 @@ public:
             f.close();
         }
     }
+    const char *getResetReason() const { return m_LastResetReason.c_str(); }
+    const char *getResetInfo() const { return m_LastResetInfo.c_str(); }
     String stringProcessor(const String &var)
     {
         // Boot Diagnostics

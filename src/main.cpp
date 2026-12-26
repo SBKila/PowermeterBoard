@@ -211,6 +211,8 @@ String stringProcessor(const String &var) {
 #endif
 
 WiFiEventHandler gotIpEventHandler, disconnectedEventHandler;
+volatile bool g_gotIpPending = false;
+bool g_netServicesStarted = false;
 void setup() {
 
   DEBUG_INIT();
@@ -254,24 +256,7 @@ void setup() {
   /**************************/
   gotIpEventHandler =
       WiFi.onStationModeGotIP([](const WiFiEventStationModeGotIP &event) {
-        MAIN_DEBUG_MSG(F("Station connected, IP: %s\n"),
-                       WiFi.localIP().toString().c_str());
-        /*******************/
-        /*  Multicast DNS  */
-        /*   Activation    */
-        /*******************/
-        MAIN_DEBUG_MSG(F("Starting mDNS %s\n"), g_networkName);
-        if (!MDNS.begin(g_networkName)) {
-          MAIN_DEBUG_MSG(F("Fails to start mDNS\n"));
-        } else {
-          // Add service to MDNS-SD
-          MDNS.addService("http", "tcp", 80);
-        }
-
-        // Start OTA after WiFi is connected to ensure UDP socket is bound
-        // correctly
-        MAIN_DEBUG_MSG(F("Starting ArduinoOTA\n"));
-        ArduinoOTA.begin();
+        g_gotIpPending = true;
       });
 
   disconnectedEventHandler = WiFi.onStationModeDisconnected(
@@ -336,11 +321,11 @@ void setup() {
 
   blinkSetup();
 
-  WIFIMANAGER.setup(g_networkName, &m_WebServer, m_fileSystem);
 #ifdef ESP8266
   WiFi.setSleepMode(
-      WIFI_NONE_SLEEP); // Disable WiFi sleep to prevent wDev_ProcessFiq crashes
+      WIFI_NONE_SLEEP); // Disable WiFi sleep before starting WiFi
 #endif
+  WIFIMANAGER.setup(g_networkName, &m_WebServer, m_fileSystem);
   POWERMETERBOARD.setup(PMNAME, &m_WebServer, *m_fileSystem);
   WIFIMANAGER.setConnectivityCheck([]() {
     return POWERMETERBOARD.isMqttConnected();
@@ -458,6 +443,22 @@ void setup() {
 }
 unsigned long lastCommit = 0;
 void loop() {
+  if (g_gotIpPending) {
+    g_gotIpPending = false;
+    MAIN_DEBUG_MSG(F("Station connected, IP: %s\n"),
+                   WiFi.localIP().toString().c_str());
+    MAIN_DEBUG_MSG(F("Starting mDNS %s\n"), g_networkName);
+    if (!MDNS.begin(g_networkName)) {
+      MAIN_DEBUG_MSG(F("Fails to start mDNS\n"));
+    } else {
+      MDNS.addService("http", "tcp", 80);
+    }
+    if (!g_netServicesStarted) {
+      MAIN_DEBUG_MSG(F("Starting ArduinoOTA\n"));
+      ArduinoOTA.begin();
+      g_netServicesStarted = true;
+    }
+  }
   ArduinoOTA.handle();
   if (g_ota_in_progress) {
     blinkLoop(); // Let LED pulse for OTA feedback

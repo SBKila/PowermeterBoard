@@ -9,6 +9,7 @@
 #include <MD5Builder.h>
 #include <AESLib.h>
 #include "WifiManager.hpp"
+#include "reboottracker.hpp"
 
 // EXTERN BLINKER STATE
 extern int g_currentBlinkerState;
@@ -212,17 +213,31 @@ public:
   }
   void setupHandlerDeletePowerMeter(const char *deviceName,
                                     AsyncWebServer *p_pWebServer, fs::FS fs) {
-    // Handle a DELETE request to /pmb/pm/<pmIndex>
-    p_pWebServer->on(
-        "^\\/pmb\\/pm\\/([0-9])$", HTTP_DELETE,
-        [this](AsyncWebServerRequest *request) {
-          uint8 powermeterIndex = (uint8)request->pathArg(0).toInt();
-          PWBOARD_DEBUG_MSG(F("DELETE /pmb/pm/%d\n"), powermeterIndex);
-          boolean removed = this->_removePowermeter(powermeterIndex);
-          request->send(removed ? 200 : 404);
-          if (removed)
-            this->_broadcastPowerMeterRemoved(powermeterIndex, NULL);
-        });
+    // Handle a DELETE request to /pmb/pm/<pmIndex> (0..9) without std::regex
+    class DeletePowerMeterHandler : public AsyncWebHandler {
+    public:
+      explicit DeletePowerMeterHandler(PowermeterBoard *board)
+          : _board(board) {}
+      bool canHandle(AsyncWebServerRequest *request) const override {
+        if (request->method() != HTTP_DELETE)
+          return false;
+        const String &url = request->url();
+        return url.length() == 9 && url.startsWith("/pmb/pm/") &&
+               url[8] >= '0' && url[8] <= '9';
+      }
+      void handleRequest(AsyncWebServerRequest *request) override {
+        uint8 powermeterIndex = (uint8)(request->url()[8] - '0');
+        PWBOARD_DEBUG_MSG(F("DELETE /pmb/pm/%d\n"), powermeterIndex);
+        boolean removed = _board->_removePowermeter(powermeterIndex);
+        request->send(removed ? 200 : 404);
+        if (removed)
+          _board->_broadcastPowerMeterRemoved(powermeterIndex, NULL);
+      }
+
+    private:
+      PowermeterBoard *_board;
+    };
+    p_pWebServer->addHandler(new DeletePowerMeterHandler(this));
   };
   void setupHandlerGetPowerMeters(const char *deviceName,
                                   AsyncWebServer *p_pWebServer, fs::FS fs) {
@@ -490,11 +505,17 @@ public:
     });
     p_pWebServer->addHandler(&ws);
 
-    // Redirect /pmb to /pmb/index.htm (exact match to avoid redirect loop for
-    // /pmb/...)
-    p_pWebServer->on("^\\/pmb$", HTTP_GET, [](AsyncWebServerRequest *request) {
-      request->redirect("/pmb/index.htm");
-    });
+    // Redirect exact /pmb to /pmb/index.htm without std::regex
+    class PmbRedirectHandler : public AsyncWebHandler {
+    public:
+      bool canHandle(AsyncWebServerRequest *request) const override {
+        return request->method() == HTTP_GET && request->url() == "/pmb";
+      }
+      void handleRequest(AsyncWebServerRequest *request) override {
+        request->redirect("/pmb/index.htm");
+      }
+    };
+    p_pWebServer->addHandler(new PmbRedirectHandler());
 
     // attach static web files without Template Processor to save RAM
     p_pWebServer->serveStatic("/pmb/", fs, "/pmb/")
@@ -503,7 +524,7 @@ public:
 
     // 1. Memory Diagnostics (Heap)
     m_pHeapSensor =
-        new HAComponentSensor("Free Memory", HALIB_NAMESPACE::SC_NONE,
+        new HAComponentSensor("Free_Memory", HALIB_NAMESPACE::SC_NONE,
                               false); // DC_NONE because "Bytes" is generic
     m_pHeapSensor->addProperty(HALIB_NAMESPACE::PROP_UNIT_OF_MEASUREMENT, "B");
     m_pHeapSensor->addProperty(HALIB_NAMESPACE::PROP_ENTITY_CATEGORY,
@@ -511,7 +532,7 @@ public:
     m_pPowerMeterDevice->addComponent(m_pHeapSensor);
 
     // 2. Fragmentation Diagnostic
-    m_pFragSensor = new HAComponentSensor("Memory Fragmentation",
+    m_pFragSensor = new HAComponentSensor("Memory_Fragmentation",
                                           HALIB_NAMESPACE::SC_NONE, false);
     m_pFragSensor->addProperty(HALIB_NAMESPACE::PROP_UNIT_OF_MEASUREMENT, "%");
     m_pFragSensor->addProperty(HALIB_NAMESPACE::PROP_ENTITY_CATEGORY,
@@ -520,7 +541,7 @@ public:
 
     // 3. Diagnostic WiFi (RSSI)
     m_pWifiRssiSensor = new HAComponentSensor(
-        "WiFi Signal", HALIB_NAMESPACE::SC_SIGNAL_STRENGTH, false);
+        "WiFi_Signal", HALIB_NAMESPACE::SC_SIGNAL_STRENGTH, false);
     m_pWifiRssiSensor->addProperty(HALIB_NAMESPACE::PROP_UNIT_OF_MEASUREMENT,
                                    "dBm");
     m_pWifiRssiSensor->addProperty(HALIB_NAMESPACE::PROP_ENTITY_CATEGORY,
@@ -529,17 +550,24 @@ public:
 
     // 4. Network Status (Text)
     m_pNetworkStateSensor =
-        new HALIB_NAMESPACE::HAComponentTextSensor("Network State");
+        new HALIB_NAMESPACE::HAComponentTextSensor("Network_State");
     m_pNetworkStateSensor->addProperty(HALIB_NAMESPACE::PROP_ENTITY_CATEGORY,
                                        "diagnostic");
     m_pPowerMeterDevice->addComponent(m_pNetworkStateSensor);
 
     // 5. MQTT Status (Text)
     m_pMqttStateSensor =
-        new HALIB_NAMESPACE::HAComponentTextSensor("MQTT Status");
+        new HALIB_NAMESPACE::HAComponentTextSensor("MQTT_Status");
     m_pMqttStateSensor->addProperty(HALIB_NAMESPACE::PROP_ENTITY_CATEGORY,
                                     "diagnostic");
     m_pPowerMeterDevice->addComponent(m_pMqttStateSensor);
+
+    // 6. Reset Reason Diagnostic (Text)
+    m_pResetReasonSensor =
+        new HALIB_NAMESPACE::HAComponentTextSensor("Reset_Reason");
+    m_pResetReasonSensor->addProperty(HALIB_NAMESPACE::PROP_ENTITY_CATEGORY,
+                                      "diagnostic");
+    m_pPowerMeterDevice->addComponent(m_pResetReasonSensor);
 
     restore();
 
@@ -631,12 +659,8 @@ public:
       lastDiagSend = millis();
 
       if (m_pPowerMeterDevice && m_pPowerMeterDevice->isMqttconnected()) {
-        m_pHeapSensor->setValue(
-            MEMORYDEBUGGER.stringProcessor("MEM_FREE").toInt());
-        m_pFragSensor->setValue(
-            MEMORYDEBUGGER.stringProcessor("MEM_FRAG").toInt());
-        // m_pMUsedSensor->setValue(
-        //     MEMORYDEBUGGER.stringProcessor("MEM_LEAK").toInt());
+        m_pHeapSensor->setValue((float)ESP.getFreeHeap());
+        m_pFragSensor->setValue((float)ESP.getHeapFragmentation());
         long rssi = WiFi.RSSI();
         if (rssi < 0 && rssi > -110) {
           m_pWifiRssiSensor->setValue((float)rssi);
@@ -649,6 +673,16 @@ public:
             getBlinkerStateString(g_currentBlinkerState));
         m_pMqttStateSensor->setValue(isMqttconnected ? "Connected"
                                                      : "Disconnected");
+
+        static bool resetReasonSent = false;
+        if (!resetReasonSent && m_pResetReasonSensor) {
+          char resetBuf[128];
+          snprintf(resetBuf, sizeof(resetBuf), "%s | %s",
+                   REBOOTTRACKER.getResetReason(),
+                   REBOOTTRACKER.getResetInfo());
+          m_pResetReasonSensor->setValue(resetBuf);
+          resetReasonSent = true;
+        }
       };
     }
     static unsigned long lastDebugSend = 0;
@@ -902,6 +936,8 @@ private:
   }
 
   void _broadcastPowerMeterRemoved(uint8 index, AsyncWebSocketClient *client) {
+    if (NULL == client && ws.count() == 0)
+      return;
     PWBOARD_DEBUG_MSG(F("_broadcastPowerMeterInfo %d to %s\n"), index,
                       (NULL == client) ? "ALL" : "client");
     JsonDocument doc;
@@ -918,6 +954,8 @@ private:
     }
   }
   void _broadcastPowerMeterInfo(int index, AsyncWebSocketClient *client) {
+    if (NULL == client && ws.count() == 0)
+      return;
     PWBOARD_DEBUG_MSG(F("_broadcastPowerMeterInfo %d to %s\n"), index,
                       (NULL == client) ? "ALL" : "client");
     JsonDocument doc;
@@ -984,6 +1022,8 @@ private:
     // _broadcastEvent("pi", root, client);
   }
   void _broadcastPowerMeterData(uint8 index, AsyncWebSocketClient *client) {
+    if (NULL == client && ws.count() == 0)
+      return;
     PWBOARD_DEBUG_MSG(F("_broadcastPowerMeterData %d to %s\n"), index,
                       (NULL == client) ? "ALL" : "client");
 
@@ -1071,6 +1111,8 @@ private:
     return "UNKNOWN";
   }
   void _broadcastMQTTConnectionStatus(AsyncWebSocketClient *client) {
+    if (NULL == client && ws.count() == 0)
+      return;
     PWBOARD_DEBUG_MSG(F("_broadcastMQTTConnectionStatus %sconnected\n"),
                       (isMqttconnected) ? "" : "dis");
     JsonDocument doc;
@@ -1094,6 +1136,8 @@ private:
     // _broadcastEvent("mcs", mqttStatusEvent, client);
   }
   void _broadcastWIFIStatus(AsyncWebSocketClient *client) {
+    if (NULL == client && ws.count() == 0)
+      return;
     PWBOARD_DEBUG_MSG(F("_broadcastWIFIStatus %s to %s\n"),
                       _wl_status_to_string(WiFi.status()),
                       (NULL == client) ? "ALL" : "client");
@@ -1117,6 +1161,8 @@ private:
     // _broadcastEvent("ws", statusEvent, client);
   }
   void _broadcastWIFIConfig(AsyncWebSocketClient *client) {
+    if (NULL == client && ws.count() == 0)
+      return;
     PWBOARD_DEBUG_MSG(F("_broadcastWIFIConfig to %s\n"),
                       (NULL == client) ? "ALL" : "client");
     JsonDocument doc;
@@ -1179,6 +1225,7 @@ private:
   HAComponentSensor *m_pWifiRssiSensor;
   HALIB_NAMESPACE::HAComponentTextSensor *m_pNetworkStateSensor;
   HALIB_NAMESPACE::HAComponentTextSensor *m_pMqttStateSensor;
+  HALIB_NAMESPACE::HAComponentTextSensor *m_pResetReasonSensor;
 };
 
 PowermeterBoard POWERMETERBOARD;
