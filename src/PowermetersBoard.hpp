@@ -7,7 +7,8 @@
 #include "ESPAsyncWebServer.h"
 #include "Powermeter.hpp"
 #include <MD5Builder.h>
-#include <AESLib.h>
+#include <AES.h>
+#include <xbase64.h>
 #include "WifiManager.hpp"
 #include "reboottracker.hpp"
 
@@ -353,11 +354,22 @@ public:
       md5.getBytes(key);
       byte iv[16] = {0};
       
-      AESLib aesLib;
-      uint16_t cipher_len = aesLib.get_cipher64_length(jsonStr.length());
+      AES aes;
+      aes.set_key(key, 16);
+      int padded_len = aes.get_padded_len(jsonStr.length());
+      uint16_t cipher_len = base64_enc_len(padded_len);
+      byte* cipher = new byte[padded_len];
       char* encryptedArr = new char[cipher_len + 1];
+      if (!cipher || !encryptedArr) {
+        delete[] cipher;
+        delete[] encryptedArr;
+        request->send(500, "text/plain", "Out of memory");
+        return;
+      }
       memset(encryptedArr, 0, cipher_len + 1);
-      aesLib.encrypt64((const byte*)jsonStr.c_str(), jsonStr.length(), encryptedArr, key, 16, iv);
+      aes.do_aes_encrypt((byte*)jsonStr.c_str(), jsonStr.length(), cipher, key, 16, iv);
+      base64_encode(encryptedArr, (char*)cipher, aes.get_size());
+      delete[] cipher;
       String encrypted = String(encryptedArr);
       delete[] encryptedArr;
       
@@ -390,12 +402,26 @@ public:
       md5.getBytes(key);
       byte iv[16] = {0};
       
-      AESLib aesLib;
+      AES aes;
+      aes.set_key(key, 16);
       uint16_t cipher_len = encStr->length();
+      char* b64Decoded = (char*)malloc(cipher_len);
       byte* decryptedArr = new byte[cipher_len + 1];
+      if (!b64Decoded || !decryptedArr) {
+        free(b64Decoded);
+        delete[] decryptedArr;
+        delete encStr;
+        request->_tempObject = NULL;
+        request->send(500, "text/plain", "Out of memory");
+        return;
+      }
       memset(decryptedArr, 0, cipher_len + 1);
-      uint16_t decrypted_len = aesLib.decrypt64((char*)encStr->c_str(), cipher_len, decryptedArr, key, 16, iv);
-      (void)decrypted_len;
+      int b64len = base64_decode(b64Decoded, (char*)encStr->c_str(), cipher_len);
+      int plain_len = aes.do_aes_decrypt((byte*)b64Decoded, b64len, decryptedArr, key, 16, iv);
+      free(b64Decoded);
+      if (plain_len < 0) {
+        decryptedArr[0] = '\0';
+      }
       String decrypted = String((char*)decryptedArr);
       delete[] decryptedArr;
       delete encStr;
