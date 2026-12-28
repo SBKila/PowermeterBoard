@@ -1,6 +1,53 @@
 var isSettingsDirty = false;
 var pmSettings = [];
 
+$(document).on('pagebeforeshow', '#setWIFI', function () {
+  $("#wifi_ssid").val($("#ssid").val());
+  $("#wifi_pwd").val("");
+  $("#wifi_error").hide().text("");
+});
+function _submitWifiSettings() {
+  const ssid = ($("#wifi_ssid").val() || "").trim();
+  const key = $("#wifi_pwd").val() || "";
+  if (!ssid || ssid.length > 31) {
+    $("#wifi_error").text("Please enter a valid SSID (1-31 chars).").show();
+    return;
+  }
+  if (!key || key.length > 63) {
+    $("#wifi_error").text("Please enter a valid WiFi password (1-63 chars).").show();
+    return;
+  }
+  $("#wifi_error").hide().text("");
+  $("#wifisubmit").prop("disabled", true);
+  $.ajax({
+    type: "POST",
+    url: "./wifi",
+    data: JSON.stringify({ ssid_name: ssid, ssid_key: key }),
+    contentType: "application/json",
+    dataType: "json",
+    success: function () {
+      $("#ssid").val(ssid);
+      $("#wifi_pwd").val("");
+      $("#wifisubmit").prop("disabled", false);
+      $.mobile.changePage("#landing");
+      alert("WiFi settings saved. The board is restarting to connect to '" + ssid + "'.");
+    },
+    error: function () {
+      $("#wifisubmit").prop("disabled", false);
+      $("#wifi_error").text("Failed to update WiFi settings.").show();
+    }
+  });
+}
+$(document).on("click", "#wifisubmit", function (e) {
+  e.preventDefault();
+  _submitWifiSettings();
+});
+$(document).on("submit", "#setWIFIForm", function (e) {
+  e.preventDefault();
+  _submitWifiSettings();
+  return false;
+});
+
 $("#setMQTT").on('pagebeforeshow', function () {
   const urlParts = $("#mqtturl").val().split(":");;
   $("#mqtt_url").val(urlParts[1].substring(2));

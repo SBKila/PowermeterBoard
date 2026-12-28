@@ -36,6 +36,7 @@
 				<span id="wifisumup" class="sumup ui-left"></span>
 				<h2>Wifi</h2>
 				<a data-icon="carat-d" class="ui-btn-left" data-iconpos="notext" id="btn-wifi"></a>
+				<a data-icon="gear" class="ui-btn-right" data-iconpos="notext" href="#setWIFI"></a>
 			</div>
 			<div data-role="main" class="ui-content">
 				<form id="wifipanel" style="display: none">
@@ -129,6 +130,32 @@
 			<span class="version-label" data-var="RELEASE"></span>
 		</div><!-- /footer -->
 	</div><!-- /page -->
+	<div data-role="page" data-dialog="true" id="setWIFI">
+		<div data-role="header">
+			<h1>WiFi Settings</h1>
+		</div><!-- /header -->
+		<div role="main" class="ui-content">
+			<form id="setWIFIForm" action="javascript:void(0);" method="post" data-ajax="false" autocomplete="off">
+				<div class="ui-field-contain">
+					<label for="wifi_ssid">SSID:</label>
+					<input type="text" name="ssid_name" id="wifi_ssid" maxlength="31" value="">
+				</div>
+				<div class="ui-field-contain">
+					<label for="wifi_pwd">Password:</label>
+					<input type="password" name="ssid_key" id="wifi_pwd" maxlength="63" value="" placeholder="Enter WiFi password">
+				</div>
+				<p><small>Saving will restart the board to connect to the new WiFi network.</small></p>
+				<div id="wifi_error" style="color:#c00;display:none;"></div>
+				<div data-role="navbar" data-iconpos="bottom">
+					<ul>
+						<li><a href="#landing" data-icon="delete">Cancel</a></li>
+						<li><button id="wifisubmit" type="button" data-icon="action" class="ui-btn-active">Save</button>
+						</li>
+					</ul>
+				</div>
+			</form>
+		</div>
+	</div>
 	<div data-role="page" id="setMQTT">
 		<form id="setMQTTForm">
 			<div class="ui-field-contain">
@@ -249,7 +276,7 @@
 			<span class="version-label" data-var="RELEASE"></span>
 		</div><!-- /footer -->
 	</div>
-	<script type="text/javascript" src="./index.js"></script>
+	<script type="text/javascript" src="./index.js?v=2"></script>
 </body>
 
 </html>

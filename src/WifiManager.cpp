@@ -128,6 +128,7 @@ void WIFIManagerClass::setup(const char *p_pName, AsyncWebServer *p_pWiFiServer,
 void WIFIManagerClass::loop()
 {
   unsigned long now = millis();
+  storeSettings();
 
   if (m_scanningState != SCANNING_IDLE)
   {
@@ -272,8 +273,6 @@ void WIFIManagerClass::loop()
         switchTo(SWITCHTOAPSTA);
       }
     }
-
-    storeSettings();
   }
 }
 
@@ -651,6 +650,7 @@ void WIFIManagerClass::storeSettings()
     WIFIMGR_DEBUG_MSG(F("Store settings\n"));
     m_SettingsData.tag = MAGICWIFIMGR;
     EEPROMEX.put(m_SettingsPersistanceIndex, m_SettingsData);
+    EEPROMEX.commit();
     isSettingsDirty = false;
   }
 }
@@ -723,6 +723,15 @@ void WIFIManagerClass::importConfigJson(JsonObject &obj) {
     strncpy(m_SettingsData.ssid_key, obj["ssid_key"], sizeof(m_SettingsData.ssid_key) - 1);
     m_SettingsData.ssid_key[sizeof(m_SettingsData.ssid_key) - 1] = '\0';
   }
+  m_SettingsData.tag = MAGICWIFIMGR;
+  isSettingsDirty = true;
+}
+
+void WIFIManagerClass::setCredentials(const char *ssid, const char *key) {
+  strncpy(m_SettingsData.ssid_name, ssid, sizeof(m_SettingsData.ssid_name) - 1);
+  m_SettingsData.ssid_name[sizeof(m_SettingsData.ssid_name) - 1] = '\0';
+  strncpy(m_SettingsData.ssid_key, key, sizeof(m_SettingsData.ssid_key) - 1);
+  m_SettingsData.ssid_key[sizeof(m_SettingsData.ssid_key) - 1] = '\0';
   m_SettingsData.tag = MAGICWIFIMGR;
   isSettingsDirty = true;
 }

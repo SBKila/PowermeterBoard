@@ -59,6 +59,7 @@ public:
   bool isNetworkZombie();
   void exportConfigJson(JsonObject &obj);
   void importConfigJson(JsonObject &obj);
+  void setCredentials(const char *ssid, const char *key);
   typedef std::function<bool()> ConnectivityCheckHandler;
   void setConnectivityCheck(ConnectivityCheckHandler handler) { m_connectivityCheck = handler; }
 

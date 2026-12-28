@@ -319,6 +319,39 @@ public:
     p_pWebServer->addHandler(handler);
   }
 
+  void setupHandlerSetWifi(const char *deviceName, AsyncWebServer *p_pWebServer,
+                           fs::FS fs) {
+    AsyncCallbackJsonWebHandler *handler = new AsyncCallbackJsonWebHandler(
+        "/pmb/wifi", [this](AsyncWebServerRequest *request, JsonVariant &json) {
+          PWBOARD_DEBUG_MSG(F("POST /pmb/wifi\n"));
+          if (!json.is<JsonObject>()) {
+            request->send(400, "application/json",
+                          "{\"error\":\"Invalid JSON\"}");
+            return;
+          }
+          const JsonObject &jsonObj = json.as<JsonObject>();
+          const char *ssid = jsonObj["ssid_name"] | "";
+          const char *key = jsonObj["ssid_key"] | "";
+          size_t ssidLen = strlen(ssid);
+          size_t keyLen = strlen(key);
+          if (ssidLen == 0 || keyLen == 0 ||
+              ssidLen >= sizeof(WIFIsettings::ssid_name) ||
+              keyLen >= sizeof(WIFIsettings::ssid_key)) {
+            request->send(400, "application/json",
+                          "{\"error\":\"Invalid SSID or password\"}");
+            return;
+          }
+
+          WIFIMANAGER.setCredentials(ssid, key);
+          PWBOARD_DEBUG_MSG(F("WiFi credentials updated for SSID: %s\n"), ssid);
+
+          request->send(200, "application/json", "{\"status\":\"ok\"}");
+          forceRestart = 2000;
+        });
+    handler->setMethod(HTTP_POST);
+    p_pWebServer->addHandler(handler);
+  }
+
   void setupHandlerConfig(const char *deviceName, AsyncWebServer *p_pWebServer, fs::FS fs) {
     p_pWebServer->on("/pmb/config/export", HTTP_POST, [this](AsyncWebServerRequest *request) {
       if (!request->hasParam("pwd", true)) {
@@ -485,8 +518,9 @@ public:
   void setup(const char *deviceName, AsyncWebServer *p_pWebServer, fs::FS fs) {
     PWBOARD_DEBUG_MSG(F("setup powermetersBoard\n"));
 
-    // attach set mqtt settings
+    // attach set mqtt and wifi settings
     setupHandlerSetMqtt(deviceName, p_pWebServer, fs);
+    setupHandlerSetWifi(deviceName, p_pWebServer, fs);
     setupHandlerConfig(deviceName, p_pWebServer, fs);
 
     // Get list of configured powermeter
