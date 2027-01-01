@@ -108,3 +108,18 @@ The board exposes 6 diagnostic entities to Home Assistant (using `HomeAssistantL
 * **Web UI & EEPROM Fix:**
   * Added WiFi settings dialog (`POST /pmb/wifi` JSON payload) in `/pmb/index.htm`.
   * Fixed missing `EEPROMEX.commit()` in `WifiManager::storeSettings()` and moved `storeSettings()` to the top of `WIFIManagerClass::loop()`.
+
+## Hardware
+
+Hardware design files are available in [`doc/src/`](doc/src/):
+
+* **Schematic:** [Schematic_DDS238-1 Bis_2020-11-07_19-10-26.svg](doc/src/Schematic_DDS238-1%20Bis_2020-11-07_19-10-26.svg)
+* **PCB Preview:** [PCB_Board Release 0.1_2020-11-07_19-10-00.png](doc/src/PCB_Board%20Release%200.1_2020-11-07_19-10-00.png)
+* **Gerber Files:** [Gerber_Board Release 0.1_2020-07-01_17-46-42.zip](doc/src/Gerber_Board%20Release%200.1_2020-07-01_17-46-42.zip)
+* **PCB Source (EasyEDA JSON):** [Board Release 0.1_2020-11-07_19-08-57.json](doc/src/Board%20Release%200.1_2020-11-07_19-08-57.json)
+
+![PCB Preview](doc/src/PCB_Board%20Release%200.1_2020-11-07_19-10-00.png)
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
