@@ -4,10 +4,19 @@
 The PowermeterBoard is an ESP8266-based device (using PlatformIO) designed to read energy pulses from DDS238 power meters via GPIO and report data to Home Assistant using MQTT.
 
 ## Key Dependencies
-- **HomeAssistantLibrary (HALib)**: A custom library to manage MQTT discovery and entities for Home Assistant. (Located in `.pio/libdeps/nodemcuv2/HomeAssistantLibrary/`).
+- **HomeAssistantLibrary (HALib) >= 0.3.11**: Custom library to manage MQTT discovery and entities for Home Assistant (linked via `symlink://../HomeAssistantLibrary` in `platformio.ini`, published as `sbkila/HomeAssistantLibrary`).
 - **ESPAsyncWebServer**: For serving the local configuration web interface and WebSocket events.
 - **EEPROMEX**: For persistent storage of power meter configurations and cumulative data across reboots.
 - **ArduinoJson**: For parsing and generating JSON payloads for HTTP API and WebSockets.
+- **AES.h / xbase64.h**: Lightweight AES/Base64 encryption replacing `AESLib.h` (~11–12 KB DRAM saved).
+
+## HTTP Endpoints
+- `POST /pmb/wifi`: Updates WiFi credentials via JSON body `{ ssid_name, ssid_key }`, persists via `WifiManager::setCredentials()` + `EEPROMEX.commit()`, and triggers restart.
+- `POST /pmb/mqtt`: Updates MQTT broker configuration.
+- `PUT /pmb/pm`: Adds/updates power meter definitions.
+
+## Home Assistant Diagnostic Entities
+- `Free_Memory`, `Memory_Fragmentation`, `WiFi_Signal`, `Network_State`, `MQTT_Status`, `Reset_Reason` (all in `diagnostic` entity category, no spaces in object IDs).
 
 ## Source Conventions
 - All comments must be written in English.

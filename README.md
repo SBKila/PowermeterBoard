@@ -75,3 +75,36 @@ The following variables are available throughout the system and resolved by the 
 * `MQTTLOGIN`: MQTT User
 * `MQTTPWD`: MQTT Password
 * `MQTTCONNECTIONSTATUS`: "Connected" or "Disconnected"
+
+## WiFi Configuration from Web UI
+
+From `/pmb/index.htm`, click the **gear icon** in the **Wifi** section header to open the **WiFi Settings** dialog.
+Saving sends a **`POST /pmb/wifi`** request with a JSON body (`{ "ssid_name": "...", "ssid_key": "..." }`), keeping credentials out of the URL. Settings are committed to EEPROM via `WifiManager::storeSettings()` before rebooting.
+
+> **WiFi AP Compatibility (ESP8266 NonOS SDK 2.2.2):** For maximum stability, connect the board to a **2.4 GHz `WPA2-PSK / AES`** SSID with **`PMF: Disable`** (mixed `WPA2/WPA3` + `PMF: Capable` can trigger `pm_send_nullfunc` watchdog resets).
+
+## Home Assistant Diagnostic Sensors
+
+The board exposes 6 diagnostic entities to Home Assistant (using `HomeAssistantLibrary >= 0.3.11`):
+* `Free_Memory`: Current free heap in bytes
+* `Memory_Fragmentation`: Heap fragmentation percentage
+* `WiFi_Signal`: WiFi RSSI in dBm
+* `Network_State`: WiFi connection state
+* `MQTT_Status`: MQTT connection state
+* `Reset_Reason`: Last reboot reason / exception info (with OOM MinHeap probe)
+
+## Release Notes — v0.2.640
+
+* **Stability & RAM Optimization:**
+  * Replaced `AESLib.h` with `AES.h` + `xbase64.h` (~11–12 KB DRAM freed, ~172 KB Flash freed, heap fragmentation reduced from ~26% to ~1–4%).
+  * Removed `-fexceptions` and `-D ASYNCWEBSERVER_REGEX`.
+  * Added WiFi radio/connectivity timeouts, moved `WiFi.setSleepMode(WIFI_NONE_SLEEP)` before WiFi setup, and deferred `MDNS`/`ArduinoOTA.begin()` out of `onStationModeGotIP`.
+  * Guarded WebSocket broadcasts when `ws.count() == 0`.
+* **MQTT & Home Assistant (`HomeAssistantLibrary v0.3.11`):**
+  * Fixed DDS238 restore sync (prevents false kWh spikes on reconnect).
+  * Deferred MQTT callbacks, progressive component sync, `keepAlive(60)`.
+  * Fixed `SC_NONE` discovery validation error and uninitialized `0`/empty diagnostic flickers (`m_hasValue`).
+  * Added 6 diagnostic sensors including `Reset_Reason`.
+* **Web UI & EEPROM Fix:**
+  * Added WiFi settings dialog (`POST /pmb/wifi` JSON payload) in `/pmb/index.htm`.
+  * Fixed missing `EEPROMEX.commit()` in `WifiManager::storeSettings()` and moved `storeSettings()` to the top of `WIFIManagerClass::loop()`.
