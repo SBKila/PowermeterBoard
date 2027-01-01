@@ -66,7 +66,9 @@ size_t m_debug_FS_USED = 0;
 size_t m_debug_FS_TOTAL = 0;
 #endif
 
-#define LED D4
+// External status LED on PCB v0.1 (U2 + R10 470R -> 3.3V, active-LOW) is wired to D0 (GPIO16).
+// Do NOT use D4 (GPIO2), which conflicts with PM10 on the v0.1 PCB.
+#define LED PMB_LED
 #define FOURTHBYSECOND 225
 #define TWICEBYSECOND 475
 #define ONEBYSECOND 975

@@ -14,17 +14,21 @@ struct PowermeterDef
     int maxAmp = 0;
 };
 
-static const uint8_t PM1 = D3;  // 0
-static const uint8_t PM2 = D2;  // 4
-static const uint8_t PM3 = D1;  // 5
-static const uint8_t PM4 = D5;  // 14
-static const uint8_t PM5 = D6;  // 12
-static const uint8_t PM6 = D7;  // 13
-static const uint8_t PM7 = D8;  // 15
-static const uint8_t PM8 = D9;  // 3
-static const uint8_t PM9 = D10; // 1
-static const uint8_t PM10 = D4; // 2
-static const uint8_t PMB_LED = D0;
+// PCB v0.1 (Board Release 0.1_2020-11-07_19-08-57) NodeMCU V3 (LoLin) pin mapping.
+// All PM inputs are configured by HAAdapterDDS238 as INPUT_PULLUP with attachInterrupt(..., CHANGE)
+// for S0 open-collector pulse outputs (active-LOW to GND).
+// No external pull-up or RC debounce filter is present on PCB v0.1.
+static const uint8_t PM1 = D3;  // GPIO0  - CAUTION: boot strapping pin (must be HIGH at boot; S0 LOW at reset enters flash mode)
+static const uint8_t PM2 = D2;  // GPIO4  - OK (safe for S0)
+static const uint8_t PM3 = D1;  // GPIO5  - OK (safe for S0)
+static const uint8_t PM4 = D5;  // GPIO14 - OK (safe for S0)
+static const uint8_t PM5 = D6;  // GPIO12 - OK (safe for S0)
+static const uint8_t PM6 = D7;  // GPIO13 - OK (safe for S0)
+static const uint8_t PM7 = D8;  // GPIO15 - NOT S0-COMPATIBLE: NodeMCU has onboard ~10k pull-down (must be LOW at boot), overrides INPUT_PULLUP
+static const uint8_t PM8 = D9;  // GPIO3  - CAUTION: shared with USB-UART RX (may interfere with serial/flashing or be driven by USB bridge)
+static const uint8_t PM9 = D10; // GPIO1  - CAUTION: shared with USB-UART TX (outputs 74880 baud boot logs; conflicts if Serial debug is enabled)
+static const uint8_t PM10 = D4; // GPIO2  - CAUTION: boot strapping pin (must be HIGH at boot) + onboard ESP-12E LED; freed since main.cpp uses PMB_LED (D0)
+static const uint8_t PMB_LED = D0; // GPIO16 - External status LED U2 (active-LOW via 470R to 3.3V); no interrupt support, ideal for LED
 
 static const uint8_t PowermeterIndexToBoardIO[10] = {PM1, PM2, PM3, PM4, PM5, PM6, PM7, PM8, PM9, PM10};
 static const uint8_t BoardIOToPowermeterIndex[16] = {0, 8, 9, 7, 1, 2, 255, 255, 255, 255, 255, 255, 4, 5, 3, 6};

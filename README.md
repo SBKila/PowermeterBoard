@@ -111,12 +111,36 @@ The board exposes 6 diagnostic entities to Home Assistant (using `HomeAssistantL
 
 ## Hardware
 
-Hardware design files are available in [`doc/src/`](doc/src/):
+Hardware design files for the **tested PCB `v0.1` (`Board Release 0.1`)** are available in [`doc/src/`](doc/src/):
 
-* **Schematic:** [Schematic_DDS238-1 Bis_2020-11-07_19-10-26.svg](doc/src/Schematic_DDS238-1%20Bis_2020-11-07_19-10-26.svg)
-* **PCB Preview:** [PCB_Board Release 0.1_2020-11-07_19-10-00.png](doc/src/PCB_Board%20Release%200.1_2020-11-07_19-10-00.png)
+* **PCB Source (EasyEDA JSON, tested `v0.1`):** [Board Release 0.1_2020-11-07_19-08-57.json](doc/src/Board%20Release%200.1_2020-11-07_19-08-57.json)
+* **PCB Preview (`v0.1`):** [PCB_Board Release 0.1_2020-11-07_19-10-00.png](doc/src/PCB_Board%20Release%200.1_2020-11-07_19-10-00.png)
+* **Schematic (SVG):** [Schematic_DDS238-1 Bis_2020-11-07_19-10-26.svg](doc/src/Schematic_DDS238-1%20Bis_2020-11-07_19-10-26.svg)
 * **Gerber Files:** [Gerber_Board Release 0.1_2020-07-01_17-46-42.zip](doc/src/Gerber_Board%20Release%200.1_2020-07-01_17-46-42.zip)
-* **PCB Source (EasyEDA JSON):** [Board Release 0.1_2020-11-07_19-08-57.json](doc/src/Board%20Release%200.1_2020-11-07_19-08-57.json)
+
+> [!WARNING]
+> **Before ordering PCBs:**
+> * The Gerber archive (`2020-07-01`) is **4 months older** than the tested PCB JSON / PNG / SVG exports (`2020-11-07`). Regenerate Gerbers from the EasyEDA `.json` source before manufacturing.
+> * The PCB silkscreen/footprint is **`NodeMcu V3` (LoLin, wide footprint)**, whereas `platformio.ini` builds for **`nodemcuv2` (Amica, narrow footprint)** — firmware is compatible, but check the physical board width.
+> * `v0.1` has **no external pull-up resistors or RC debounce filters** on `PM1`–`PM10` (it relies on the ESP8266 internal `INPUT_PULLUP`). Long S0 cables may pick up noise on `CHANGE` interrupts.
+
+### PCB `v0.1` Pinout & S0 Compatibility
+
+`HAAdapterDDS238` configures every `PMx` pin as `INPUT_PULLUP` with `attachInterrupt(..., CHANGE)` for **S0 open-collector pulse outputs** (pulling LOW to `GND`):
+
+| Connector | NodeMCU Pin | ESP8266 GPIO | Status (S0 `INPUT_PULLUP`) | Conditions / Notes |
+| :--- | :---: | :---: | :--- | :--- |
+| **`PM2`** | `D2` | `GPIO4` | OK | Fully safe for S0 pulses (no boot strapping, no UART). |
+| **`PM3`** | `D1` | `GPIO5` | OK | Fully safe for S0 pulses (no boot strapping, no UART). |
+| **`PM4`** | `D5` | `GPIO14` | OK | Fully safe for S0 pulses (no boot strapping, no UART). |
+| **`PM5`** | `D6` | `GPIO12` | OK | Fully safe for S0 pulses (no boot strapping, no UART). |
+| **`PM6`** | `D7` | `GPIO13` | OK | Fully safe for S0 pulses (no boot strapping, no UART). |
+| **`PM1`** | `D3` | `GPIO0` | Caution | **Boot strapping pin** (`HIGH` required at boot). If an S0 pulse holds `LOW` during reset/power-on, the ESP8266 enters flash mode. |
+| **`PM7`** | `D8` | `GPIO15` | **Not compatible** | NodeMCU has an onboard **~10 kΩ pull-down** (`LOW` required at boot). It overrides the internal `INPUT_PULLUP`, keeping the pin stuck `LOW` so S0 pulses cannot be detected. |
+| **`PM8`** | `D9` (`RX`) | `GPIO3` | Caution | Shared with **USB-UART RX**. The onboard USB-serial chip may interfere with the signal or USB flashing. |
+| **`PM9`** | `D10` (`TX`) | `GPIO1` | Caution | Shared with **USB-UART TX**. Outputs 74880 baud boot logs (possible false ticks) and conflicts if Serial debug is enabled. |
+| **`PM10`** | `D4` | `GPIO2` | Caution | **Boot strapping pin** (`HIGH` required at boot) + onboard ESP-12E LED. Usable only since firmware status `LED` was moved to `PMB_LED` (`D0`). |
+| **`LED` (`U2`)** | `D0` | `GPIO16` | OK | External status LED via 470 Ω (`R10`) to `3.3V` (active-LOW). `GPIO16` has no interrupt support, making it ideal for the LED. |
 
 ![PCB Preview](doc/src/PCB_Board%20Release%200.1_2020-11-07_19-10-00.png)
 
